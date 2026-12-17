@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chromatic Puzzle - Pewarnaan Graf</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <!-- Tone.js untuk efek suara tanpa file eksternal -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            touch-action: manipulation;
+            overflow-x: hidden;
+        }
+        /* Pola grid halus untuk latar belakang kanvas */
+        .canvas-bg {
+            background-color: #f8fafc;
+            background-image: radial-gradient(#cbd5e1 1.2px, transparent 1.2px);
+            background-size: 24px 24px;
+        }
+        /* Animasi denyut untuk simpul konflik */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .animate-shake {
+            animation: shake 0.3s ease-in-out;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        /* Efek tombol bubble game */
+        .btn-game {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 0 0 rgba(0, 0, 0, 0.2);
+        }
+        .btn-game:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 0 rgba(0, 0, 0, 0.2);
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-slate-800 min-h-screen flex flex-col items-center justify-center p-2 sm:p-4 select-none">
+
+    <!-- Container Utama -->
+    <div id="app-container" class="w-full max-w-5xl bg-white rounded-3xl shadow-2xl overflow-hidden border-4 border-indigo-500/30 flex flex-col relative">
+
+        <!-- ==================== 1. LAYAR AWAL (START SCREEN) ==================== -->
+        <div id="start-screen" class="p-6 sm:p-10 flex flex-col items-center text-center bg-gradient-to-b from-indigo-50 to-white">
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs sm:text-sm mb-4 border border-indigo-200">
+                <span>🎨</span> Teori Graph 51 &bull; Pendidikan Matematika
+            </div>
+
+            <h1 class="text-4xl sm:text-6xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 tracking-tight mb-3">
+                Chromatic Puzzle
+            </h1>
+            <p class="text-slate-600 max-w-xl text-sm sm:text-base mb-6">
+                Tantang logika matematikamu! Warnai setiap simpul graf sedemikian rupa sehingga <strong>tidak ada dua simpul bertetangga</strong> yang memiliki warna sama, menggunakan jumlah warna sesedikit mungkin (<span class="font-bold text-indigo-600">&chi;(G)</span>).
+            </p>
+
+            <!-- Kartu Identitas Pembuat -->
+            <div class="w-full max-w-md bg-white rounded-2xl p-4 shadow-md border border-slate-200 mb-6 flex items-center gap-4 text-left">
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-xl shrink-0 shadow-inner">
+                    ID
+                </div>
+                <div>
+                    <div class="text-xs font-bold text-indigo-600 uppercase tracking-wider">Identitas Pembuat</div>
+                    <div class="font-bold text-slate-800 text-base sm:text-lg leading-tight">Igenasius Dalamba</div>
+                    <div class="text-sm text-slate-500 font-medium">NIM: 2024730015</div>
+                </div>
+            </div>
+
+            <!-- Aturan Main -->
+            <div class="w-full max-w-2xl bg-slate-50 rounded-2xl p-4 sm:p-5 border border-slate-200 text-left mb-8">
+                <h2 class="font-bold text-slate-800 text-sm sm:text-base mb-3 flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">?</span>
+                    Aturan Permainan
+                </h2>
+                <ul class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm text-slate-600">
+                    <li class="flex items-start gap-2">
+                        <span class="text-indigo-500 font-bold">1.</span>
+                        <span><strong>Pilih warna</strong> dari palet, lalu <strong>klik/ketuk simpul</strong> untuk mewarnainya.</span>
+                    </li>
+                    <li class="flex items-start gap-2">
+                        <span class="text-indigo-500 font-bold">2.</span>
+                        <span><strong>Seret (drag) simpul</strong> untuk menggeser posisinya jika sisi graf terlihat bertumpuk.</span>
+                    </li>
+                    <li class="flex items-start gap-2">
+                        <span class="text-rose-500 font-bold">3.</span>
+                        <span>Jika dua simpul yang terhubung berwarna sama, itu <strong>Konflik</strong> (nyawa berkurang 1).</span>
+                    </li>
+                    <li class="flex items-start gap-2">
+                        <span class="text-emerald-500 font-bold">4.</span>
+                        <span>Gunakan maksimal <strong>Bilangan Kromatik &chi;(G)</strong> warna yang tersedia untuk menang!</span>
+                    </li>
+                </ul>
+            </div>
+
+            <button id="btn-start" class="btn-game px-10 py-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-extrabold text-lg sm:text-xl tracking-wide cursor-pointer flex items-center gap-3">
+                <span>▶</span> MULAI BERMAIN
+            </button>
+        </div>
+
+        <!-- ==================== 2. LAYAR PERMAINAN (GAME SCREEN) ==================== -->
+        <div id="game-screen" class="hidden flex-col h-full">
+            <!-- Header Info Bar -->
+            <div class="bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b-4 border-indigo-500">
+                <div class="flex items-center gap-3">
+                    <div class="px-3 py-1 rounded-xl bg-indigo-600 font-extrabold text-xs sm:text-sm tracking-wide" id="hud-level">
+                        LEVEL 1 / 4
+                    </div>
+                    <div class="text-xs sm:text-sm font-semibold text-indigo-200 hidden sm:block" id="hud-graph-name">
+                        Graf Lintasan & Siklus
+                    </div>
+                </div>
+
+                <!-- Statistik: Skor, Timer, Nyawa -->
+                <div class="flex items-center gap-3 sm:gap-5 text-xs sm:text-sm font-bold">
+                    <div class="flex items-center gap-1.5 bg-slate-800 px-3 py-1 rounded-xl border border-slate-700">
+                        <span>⭐</span>
+                        <span id="hud-score" class="text-amber-400">0</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 bg-slate-800 px-3 py-1 rounded-xl border border-slate-700">
+                        <span>⏱️</span>
+                        <span id="hud-timer" class="text-cyan-400 tabular-nums">60s</span>
+                    </div>
+                    <div class="flex items-center gap-1 bg-slate-800 px-3 py-1 rounded-xl border border-slate-700" id="hud-lives">
+                        ❤️❤️❤️
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bar Info Target Kromatik & Feedback -->
+            <div class="bg-indigo-50 px-4 py-2 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+                <div class="flex items-center gap-2 text-slate-700 font-medium">
+                    <span>Target Bilangan Kromatik:</span>
+                    <span class="px-2 py-0.5 rounded-lg bg-indigo-600 text-white font-bold" id="hud-chromatic">&chi;(G) = 3</span>
+                    <span class="text-slate-500 hidden md:inline" id="hud-progress">(0/5 simpul diwarnai)</span>
+                </div>
+                <div id="feedback-badge" class="px-3 py-1 rounded-full font-bold text-xs transition-all duration-300 bg-white text-slate-500 border border-slate-200">
+                    Pilih warna & klik simpul untuk memulai
+                </div>
+            </div>
+
+            <!-- Area Kanvas Interaktif -->
+            <div class="relative w-full h-[380px] sm:h-[440px] canvas-bg overflow-hidden" id="canvas-wrapper">
+                <canvas id="graph-canvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+                
+                <!-- Petunjuk Mengambang -->
+                <div class="absolute bottom-3 left-3 bg-white/90 backdrop-blur px-3 py-1.5 rounded-xl border border-slate-200 text-[11px] sm:text-xs font-medium text-slate-600 shadow-sm pointer-events-none">
+                    💡 <strong>Klik</strong>: warnai simpul &bull; <strong>Seret</strong>: pindah simpul
+                </div>
+            </div>
+
+            <!-- Panel Kontrol & Palet Warna (Di Luar Kanvas) -->
+            <div class="bg-white border-t border-slate-200 p-3 sm:p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <!-- Palet Warna -->
+                <div class="flex items-center gap-2 sm:gap-3 flex-wrap justify-center">
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider mr-1">Palet Warna:</span>
+                    <div id="color-palette" class="flex items-center gap-2 sm:gap-3">
+                        <!-- Tombol warna di-render oleh JS -->
+                    </div>
+                </div>
+
+                <!-- Tombol Aksi -->
+                <div class="flex items-center gap-2">
+                    <button id="btn-reset-level" class="btn-game px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs sm:text-sm cursor-pointer">
+                        ↺ Reset
+                    </button>
+                    <button id="btn-check-answer" class="btn-game px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-xs sm:text-sm cursor-pointer flex items-center gap-1.5">
+                        <span>✓</span> Periksa Jawaban
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 3. LAYAR AKHIR (VICTORY / GAME OVER) ==================== -->
+        <div id="end-screen" class="hidden p-6 sm:p-10 flex-col items-center text-center bg-gradient-to-b from-slate-50 to-white">
+            <div id="end-icon" class="text-6xl mb-3">🏆</div>
+            <h2 id="end-title" class="text-3xl sm:text-5xl font-extrabold text-slate-800 mb-2">
+                Luar Biasa!
+            </h2>
+            <p id="end-subtitle" class="text-slate-600 text-sm sm:text-base max-w-lg mb-6">
+                Kamu berhasil menyelesaikan seluruh tantangan pewarnaan graf!
+            </p>
+
+            <!-- Kartu Skor Akhir -->
+            <div class="w-full max-w-md bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-2xl p-5 shadow-lg mb-6 flex justify-around items-center">
+                <div>
+                    <div class="text-xs font-semibold text-indigo-100 uppercase tracking-wider">Skor Akhir</div>
+                    <div id="end-score" class="text-3xl sm:text-4xl font-extrabold">0</div>
+                </div>
+                <div class="w-px h-12 bg-white/20"></div>
+                <div>
+                    <div class="text-xs font-semibold text-indigo-100 uppercase tracking-wider">Level Selesai</div>
+                    <div id="end-levels" class="text-2xl sm:text-3xl font-extrabold">0 / 4</div>
+                </div>
+            </div>
+
+            <!-- Ringkasan Rumus & Konsep Teori Graph -->
+            <div class="w-full max-w-2xl bg-indigo-50 rounded-2xl p-5 border border-indigo-200 text-left mb-8">
+                <h3 class="font-extrabold text-indigo-900 text-sm sm:text-base mb-3 flex items-center gap-2">
+                    <span>📘</span> Ringkasan Konsep & Rumus Teori Graph
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm text-slate-700">
+                    <div class="bg-white p-3 rounded-xl border border-indigo-100 shadow-sm">
+                        <div class="font-bold text-indigo-700 mb-1">Bilangan Kromatik &chi;(G)</div>
+                        <p>Jumlah warna minimum yang diperlukan untuk mewarnai simpul graf <em>G</em> sehingga tidak ada dua simpul bertetangga berwarna sama.</p>
+                    </div>
+                    <div class="bg-white p-3 rounded-xl border border-indigo-100 shadow-sm">
+                        <div class="font-bold text-indigo-700 mb-1">Teorema Brooks</div>
+                        <p>Untuk graf terhubung <em>G</em> yang bukan graf lengkap maupun siklus ganjil: <strong>&chi;(G) &le; &Delta;(G)</strong> (derajat maksimum).</p>
+                    </div>
+                    <div class="bg-white p-3 rounded-xl border border-indigo-100 shadow-sm">
+                        <div class="font-bold text-indigo-700 mb-1">Graf Siklus C<sub>n</sub> & Lengkap K<sub>n</sub></div>
+                        <p>&chi;(C<sub>n</sub>) = <strong>2</strong> jika <em>n</em> genap, <strong>3</strong> jika <em>n</em> ganjil.<br>&chi;(K<sub>n</sub>) = <strong>n</strong> (semua simpul saling terhubung).</p>
+                    </div>
+                    <div class="bg-white p-3 rounded-xl border border-indigo-100 shadow-sm">
+                        <div class="font-bold text-indigo-700 mb-1">Batas Atas & Bawah</div>
+                        <p><strong>&omega;(G) &le; &chi;(G) &le; &Delta;(G) + 1</strong>, di mana &omega;(G) adalah ukuran clique (subgraf lengkap) terbesar.</p>
+                    </div>
+                </div>
+            </div>
+
+            <button id="btn-restart" class="btn-game px-10 py-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-extrabold text-lg cursor-pointer flex items-center gap-2">
+                <span>↻</span> MAIN LAGI
+            </button>
+        </div>
+
+    </div>
+
+    <!-- Footer Kecil -->
+    <div class="mt-4 text-center text-xs text-slate-400">
+        Chromatic Puzzle &bull; Igenasius Dalamba (2024730015) &bull; Teori Graph 51 Pendidikan Matematika
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. KONFIGURASI WARNA, SUARA (TONE.JS), & DATA LEVEL
+        // =========================================================================
+        const COLOR_PALETTE = [
+            { id: 1, name: 'Merah', hex: '#ef4444', border: '#b91c1c' },
+            { id: 2, name: 'Biru', hex: '#3b82f6', border: '#1d4ed8' },
+            { id: 3, name: 'Hijau', hex: '#10b981', border: '#047857' },
+            { id: 4, name: 'Kuning', hex: '#f59e0b', border: '#b45309' }
+        ];
+
+        // Sintesis efek suara dengan Tone.js (tanpa file audio eksternal)
+        let synth = null;
+        function playSound(type) {
+            try {
+                if (!synth) {
+                    synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                    synth.volume.value = -8;
+                }
+                if (Tone.context.state !== 'running') Tone.context.resume();
+                if (type === 'color') synth.triggerAttackRelease('C5', '16n');
+                else if (type === 'error') synth.triggerAttackRelease(['C3', 'Eb3'], '8n');
+                else if (type === 'winLevel') synth.triggerAttackRelease(['C5', 'E5', 'G5'], '4n');
+                else if (type === 'gameOver') synth.triggerAttackRelease(['G3', 'F3', 'D3'], '2n');
+            } catch (e) {
+                // Abaikan jika browser memblokir audio sebelum interaksi
+            }
+        }
+
+        // 4 Level Graf dengan tingkat kesulitan meningkat (posisi dalam rasio 0..1 agar responsif)
+        const LEVELS = [
+            {
+                name: 'Level 1: Graf Siklus Ganjil (C₅)',
+                chromatic: 3,
+                timeLimit: 60,
+                nodes: [
+                    { id: 0, label: 'A', rx: 0.50, ry: 0.18 },
+                    { id: 1, label: 'B', rx: 0.75, ry: 0.42 },
+                    { id: 2, label: 'C', rx: 0.65, ry: 0.78 },
+                    { id: 3, label: 'D', rx: 0.35, ry: 0.78 },
+                    { id: 4, label: 'E', rx: 0.25, ry: 0.42 }
+                ],
+                edges: [[0,1], [1,2], [2,3], [3,4], [4,0]]
+            },
+            {
+                name: 'Level 2: Graf Prisma / Bipartit Kompleks',
+                chromatic: 3,
+                timeLimit: 75,
+                nodes: [
+                    { id: 0, label: 'A', rx: 0.25, ry: 0.25 },
+                    { id: 1, label: 'B', rx: 0.50, ry: 0.18 },
+                    { id: 2, label: 'C', rx: 0.75, ry: 0.25 },
+                    { id: 3, label: 'D', rx: 0.25, ry: 0.72 },
+                    { id: 4, label: 'E', rx: 0.50, ry: 0.80 },
+                    { id: 5, label: 'F', rx: 0.75, ry: 0.72 }
+                ],
+                edges: [[0,1], [1,2], [2,0], [3,4], [4,5], [5,3], [0,3], [1,4], [2,5]]
+            },
+            {
+                name: 'Level 3: Graf Roda (W₆)',
+                chromatic: 4,
+                timeLimit: 90,
+                nodes: [
+                    { id: 0, label: 'O', rx: 0.50, ry: 0.48 },
+                    { id: 1, label: 'A', rx: 0.50, ry: 0.16 },
+                    { id: 2, label: 'B', rx: 0.74, ry: 0.36 },
+                    { id: 3, label: 'C', rx: 0.65, ry: 0.76 },
+                    { id: 4, label: 'D', rx: 0.35, ry: 0.76 },
+                    { id: 5, label: 'E', rx: 0.26, ry: 0.36 }
+                ],
+                edges: [[0,1],[0,2],[0,3],[0,4],[0,5], [1,2],[2,3],[3,4],[4,5],[5,1]]
+            },
+            {
+                name: 'Level 4: Graf Petersen Mini (K₄ + Ekstensi)',
+                chromatic: 4,
+                timeLimit: 110,
+                nodes: [
+                    { id: 0, label: 'A', rx: 0.50, ry: 0.18 },
+                    { id: 1, label: 'B', rx: 0.26, ry: 0.50 },
+                    { id: 2, label: 'C', rx: 0.74, ry: 0.50 },
+                    { id: 3, label: 'D', rx: 0.50, ry: 0.62 },
+                    { id: 4, label: 'E', rx: 0.20, ry: 0.22 },
+                    { id: 5, label: 'F', rx: 0.80, ry: 0.22 },
+                    { id: 6, label: 'G', rx: 0.50, ry: 0.86 }
+                ],
+                edges: [
+                    [0,1],[0,2],[0,3],[1,2],[1,3],[2,3], // K4 di tengah
+                    [4,0],[4,1],[5,0],[5,2],[6,1],[6,2],[6,3]
+                ]
+            }
+        ];
+
+        // =========================================================================
+        // 2. STATE PERMAINAN & ELEMEN DOM
+        // =========================================================================
+        let state = {
+            currentLevelIdx: 0,
+            score: 0,
+            lives: 3,
+            timeLeft: 60,
+            selectedColorId: 1,
+            nodes: [],
+            edges: [],
+            conflictEdges: new Set(),
+            timerInterval: null,
+            draggingNodeId: null,
+            isDraggingMoved: false,
+            dragStartPos: { x: 0, y: 0 },
+            levelsCompleted: 0
+        };
+
+        const NODE_RADIUS = 24;
+        const startScreen = document.getElementById('start-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const endScreen = document.getElementById('end-screen');
+        const canvas = document.getElementById('graph-canvas');
+        const ctx = canvas.getContext('2d');
+        const wrapper = document.getElementById('canvas-wrapper');
+
+        // =========================================================================
+        // 3. FUNGSI RENDER & LOGIKA KANVAS INTERAKTIF
+        // =========================================================================
+        function resizeCanvas() {
+            const rect = wrapper.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // Hitung ulang koordinat piksel simpul berdasarkan rasio
+            state.nodes.forEach(n => {
+                n.x = n.rx * rect.width;
+                n.y = n.ry * rect.height;
+            });
+            drawGraph();
+        }
+
+        function drawGraph() {
+            const rect = wrapper.getBoundingClientRect();
+            ctx.clearRect(0, 0, rect.width, rect.height);
+
+            // 1. Gambar Sisi (Edges)
+            state.edges.forEach(([u, v], idx) => {
+                const n1 = state.nodes[u];
+                const n2 = state.nodes[v];
+                const isConflict = state.conflictEdges.has(idx);
+
+                ctx.beginPath();
+                ctx.moveTo(n1.x, n1.y);
+                ctx.lineTo(n2.x, n2.y);
+                ctx.lineWidth = isConflict ? 5 : 3;
+                ctx.strokeStyle = isConflict ? '#ef4444' : '#94a3b8';
+                if (isConflict) {
+                    ctx.setLineDash([8, 4]);
+                } else {
+                    ctx.setLineDash([]);
+                }
+                ctx.stroke();
+            });
+            ctx.setLineDash([]);
+
+            // 2. Gambar Simpul (Nodes)
+            state.nodes.forEach(node => {
+                const colorObj = COLOR_PALETTE.find(c => c.id === node.colorId);
+                
+                // Bayangan lembut
+                ctx.beginPath();
+                ctx.arc(node.x, node.y + 3, NODE_RADIUS, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.15)';
+                ctx.fill();
+
+                // Lingkaran utama simpul
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, NODE_RADIUS, 0, Math.PI * 2);
+                ctx.fillStyle = colorObj ? colorObj.hex : '#ffffff';
+                ctx.fill();
+
+                // Garis tepi simpul
+                ctx.lineWidth = node.id === state.draggingNodeId ? 4 : 3;
+                ctx.strokeStyle = colorObj ? colorObj.border : '#475569';
+                ctx.stroke();
+
+                // Label huruf simpul
+                ctx.fillStyle = colorObj ? '#ffffff' : '#1e293b';
+                ctx.font = 'bold 16px "Plus Jakarta Sans", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(node.label, node.x, node.y);
+            });
+        }
+
+        // Deteksi posisi pointer (mouse / touch)
+        function getPointerPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function findNodeAt(x, y) {
+            for (let i = state.nodes.length - 1; i >= 0; i--) {
+                const n = state.nodes[i];
+                const dist = Math.hypot(x - n.x, y - n.y);
+                if (dist <= NODE_RADIUS + 6) return n;
+            }
+            return null;
+        }
+
+        function handlePointerDown(e) {
+            const pos = getPointerPos(e);
+            const node = findNodeAt(pos.x, pos.y);
+            if (node) {
+                state.draggingNodeId = node.id;
+                state.isDraggingMoved = false;
+                state.dragStartPos = pos;
+                drawGraph();
+            }
+        }
+
+        function handlePointerMove(e) {
+            if (state.draggingNodeId === null) return;
+            e.preventDefault();
+            const pos = getPointerPos(e);
+            const dist = Math.hypot(pos.x - state.dragStartPos.x, pos.y - state.dragStartPos.y);
+            if (dist > 5) state.isDraggingMoved = true;
+
+            const rect = wrapper.getBoundingClientRect();
+            const node = state.nodes.find(n => n.id === state.draggingNodeId);
+            if (node) {
+                // Batasi agar simpul tidak keluar dari area kanvas
+                const pad = NODE_RADIUS + 6;
+                node.x = Math.max(pad, Math.min(rect.width - pad, pos.x));
+                node.y = Math.max(pad, Math.min(rect.height - pad, pos.y));
+                node.rx = node.x / rect.width;
+                node.ry = node.y / rect.height;
+                drawGraph();
+            }
+        }
+
+        function handlePointerUp() {
+            if (state.draggingNodeId !== null) {
+                // Jika hanya klik (tidak diseret), warnai simpul
+                if (!state.isDraggingMoved) {
+                    const node = state.nodes.find(n => n.id === state.draggingNodeId);
+                    if (node) {
+                        node.colorId = state.selectedColorId;
+                        playSound('color');
+                        checkConflictsRealtime();
+                        updateProgressHUD();
+                    }
+                }
+                state.draggingNodeId = null;
+                drawGraph();
+            }
+        }
+
+        canvas.addEventListener('mousedown', handlePointerDown);
+        window.addEventListener('mousemove', handlePointerMove);
+        window.addEventListener('mouseup', handlePointerUp);
+        canvas.addEventListener('touchstart', handlePointerDown, { passive: false });
+        window.addEventListener('touchmove', handlePointerMove, { passive: false });
+        window.addEventListener('touchend', handlePointerUp);
+        window.addEventListener('resize', resizeCanvas);
+
+        // =========================================================================
+        // 4. LOGIKA PERMAINAN, KONFLIK, SKOR, & TIMER
+        // =========================================================================
+        function loadLevel(idx) {
+            state.currentLevelIdx = idx;
+            const lvl = LEVELS[idx];
+            state.timeLeft = lvl.timeLimit;
+            state.conflictEdges.clear();
+
+            // Salin simpul agar posisi awal bersih saat reset
+            state.nodes = lvl.nodes.map(n => ({ ...n, colorId: null, x: 0, y: 0 }));
+            state.edges = lvl.edges.map(e => [...e]);
+
+            // Default pilih warna pertama
+            state.selectedColorId = 1;
+            renderPalette(lvl.chromatic);
+
+            // Update HUD
+            document.getElementById('hud-level').textContent = `LEVEL ${idx + 1} / ${LEVELS.length}`;
+            document.getElementById('hud-graph-name').textContent = lvl.name;
+            document.getElementById('hud-chromatic').innerHTML = `&chi;(G) = ${lvl.chromatic}`;
+            setFeedback('Pilih warna & klik simpul untuk memulai', 'neutral');
+            updateProgressHUD();
+            updateLivesHUD();
+            updateScoreHUD();
+
+            resizeCanvas();
+            startTimer();
+        }
+
+        function renderPalette(chromaticLimit) {
+            const container = document.getElementById('color-palette');
+            container.innerHTML = '';
+            // Tampilkan warna sesuai bilangan kromatik level
+            COLOR_PALETTE.slice(0, chromaticLimit).forEach(color => {
+                const btn = document.createElement('button');
+                btn.className = `w-10 h-10 sm:w-11 sm:h-11 rounded-full cursor-pointer transition-transform border-4 flex items-center justify-center font-bold text-white shadow-md`;
+                btn.style.backgroundColor = color.hex;
+                btn.style.borderColor = state.selectedColorId === color.id ? '#0f172a' : 'transparent';
+                btn.style.transform = state.selectedColorId === color.id ? 'scale(1.15)' : 'scale(1)';
+                btn.title = color.name;
+                if (state.selectedColorId === color.id) btn.innerHTML = '✓';
+
+                btn.onclick = () => {
+                    state.selectedColorId = color.id;
+                    renderPalette(chromaticLimit);
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function checkConflictsRealtime() {
+            state.conflictEdges.clear();
+            state.edges.forEach(([u, v], idx) => {
+                const n1 = state.nodes[u];
+                const n2 = state.nodes[v];
+                if (n1.colorId !== null && n1.colorId === n2.colorId) {
+                    state.conflictEdges.add(idx);
+                }
+            });
+            if (state.conflictEdges.size > 0) {
+                setFeedback(`Ada ${state.conflictEdges.size} sisi konflik! Warna sama bersebelahan.`, 'error');
+            } else {
+                setFeedback('Bagus! Tidak ada konflik sejauh ini.', 'neutral');
+            }
+        }
+
+        function checkAnswer() {
+            const uncolored = state.nodes.filter(n => n.colorId === null).length;
+            if (uncolored > 0) {
+                playSound('error');
+                setFeedback(`Masih ada ${uncolored} simpul yang belum diwarnai!`, 'error');
+                return;
+            }
+
+            checkConflictsRealtime();
+            drawGraph();
+
+            if (state.conflictEdges.size > 0) {
+                playSound('error');
+                state.lives--;
+                updateLivesHUD();
+                wrapper.classList.add('animate-shake');
+                setTimeout(() => wrapper.classList.remove('animate-shake'), 300);
+
+                if (state.lives <= 0) {
+                    endGame(false);
+                } else {
+                    setFeedback(`Konflik terdeteksi! Sisa nyawa: ${state.lives}`, 'error');
+                }
+                return;
+            }
+
+            // Lolos level!
+            playSound('winLevel');
+            clearInterval(state.timerInterval);
+            const bonusWaktu = state.timeLeft * 2;
+            state.score += 100 + bonusWaktu;
+            state.levelsCompleted = state.currentLevelIdx + 1;
+            updateScoreHUD();
+            setFeedback(`Benar! +${100 + bonusWaktu} poin (Bonus waktu: ${bonusWaktu})`, 'success');
+
+            setTimeout(() => {
+                if (state.currentLevelIdx + 1 < LEVELS.length) {
+                    loadLevel(state.currentLevelIdx + 1);
+                } else {
+                    endGame(true);
+                }
+            }, 1300);
+        }
+
+        function startTimer() {
+            clearInterval(state.timerInterval);
+            document.getElementById('hud-timer').textContent = `${state.timeLeft}s`;
+            state.timerInterval = setInterval(() => {
+                state.timeLeft--;
+                document.getElementById('hud-timer').textContent = `${state.timeLeft}s`;
+                if (state.timeLeft <= 0) {
+                    clearInterval(state.timerInterval);
+                    playSound('gameOver');
+                    endGame(false, 'Waktu habis!');
+                }
+            }, 1000);
+        }
+
+        function updateProgressHUD() {
+            const colored = state.nodes.filter(n => n.colorId !== null).length;
+            document.getElementById('hud-progress').textContent = `(${colored}/${state.nodes.length} simpul diwarnai)`;
+        }
+
+        function updateLivesHUD() {
+            document.getElementById('hud-lives').textContent = '❤️'.repeat(Math.max(0, state.lives)) + '🖤'.repeat(Math.max(0, 3 - state.lives));
+        }
+
+        function updateScoreHUD() {
+            document.getElementById('hud-score').textContent = state.score;
+        }
+
+        function setFeedback(msg, type) {
+            const badge = document.getElementById('feedback-badge');
+            badge.textContent = msg;
+            if (type === 'error') {
+                badge.className = 'px-3 py-1 rounded-full font-bold text-xs bg-rose-100 text-rose-700 border border-rose-300';
+            } else if (type === 'success') {
+                badge.className = 'px-3 py-1 rounded-full font-bold text-xs bg-emerald-100 text-emerald-700 border border-emerald-300';
+            } else {
+                badge.className = 'px-3 py-1 rounded-full font-bold text-xs bg-white text-slate-600 border border-slate-200';
+            }
+        }
+
+        function endGame(isVictory, customMsg = '') {
+            clearInterval(state.timerInterval);
+            gameScreen.classList.add('hidden');
+            gameScreen.classList.remove('flex');
+            endScreen.classList.remove('hidden');
+            endScreen.classList.add('flex');
+
+            document.getElementById('end-icon').textContent = isVictory ? '🏆' : '💔';
+            document.getElementById('end-title').textContent = isVictory ? 'Selamat! Kemenangan Penuh!' : 'Permainan Berakhir';
+            document.getElementById('end-subtitle').textContent = customMsg || (isVictory
+                ? 'Hebat! Kamu berhasil menguasai seluruh tantangan pewarnaan graf dengan bilangan kromatik optimal.'
+                : 'Jangan menyerah! Pelajari ringkasan konsep di bawah dan coba lagi.');
+            document.getElementById('end-score').textContent = state.score;
+            document.getElementById('end-levels').textContent = `${state.levelsCompleted} / ${LEVELS.length}`;
+        }
+
+        // =========================================================================
+        // 5. EVENT LISTENERS TOMBOL
+        // =========================================================================
+        document.getElementById('btn-start').onclick = () => {
+            state.score = 0;
+            state.lives = 3;
+            state.levelsCompleted = 0;
+            startScreen.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+            gameScreen.classList.add('flex');
+            loadLevel(0);
+        };
+
+        document.getElementById('btn-reset-level').onclick = () => {
+            loadLevel(state.currentLevelIdx);
+        };
+
+        document.getElementById('btn-check-answer').onclick = checkAnswer;
+
+        document.getElementById('btn-restart').onclick = () => {
+            state.score = 0;
+            state.lives = 3;
+            state.levelsCompleted = 0;
+            endScreen.classList.add('hidden');
+            endScreen.classList.remove('flex');
+            gameScreen.classList.remove('hidden');
+            gameScreen.classList.add('flex');
+            loadLevel(0);
+        };
+    </script>
+</body>
+</html>
